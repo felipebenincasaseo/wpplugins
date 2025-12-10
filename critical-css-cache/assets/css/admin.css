@@ -1,0 +1,212 @@
+/**
+ * Critical CSS Cache - Admin Styles
+ */
+
+/* Stats Box */
+.ccc-stats-box {
+    background: #fff;
+    border: 1px solid #ccd0d4;
+    box-shadow: 0 1px 1px rgba(0,0,0,.04);
+    padding: 20px;
+    margin: 20px 0;
+}
+
+.ccc-stats-box h2 {
+    margin-top: 0;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #eee;
+}
+
+.ccc-stats-grid {
+    display: flex;
+    gap: 30px;
+    margin: 20px 0;
+}
+
+.ccc-stat {
+    display: flex;
+    flex-direction: column;
+}
+
+.ccc-stat-value {
+    font-size: 24px;
+    font-weight: 600;
+    color: #1d2327;
+}
+
+.ccc-stat-label {
+    font-size: 12px;
+    color: #646970;
+    text-transform: uppercase;
+}
+
+.ccc-cache-dir {
+    font-size: 12px !important;
+    font-family: monospace;
+    word-break: break-all;
+}
+
+.ccc-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid #eee;
+}
+
+/* Generate Box */
+.ccc-generate-box {
+    background: #fff;
+    border: 1px solid #ccd0d4;
+    box-shadow: 0 1px 1px rgba(0,0,0,.04);
+    padding: 20px;
+    margin: 20px 0;
+}
+
+.ccc-generate-box h2 {
+    margin-top: 0;
+}
+
+.ccc-generate-form {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.ccc-generate-form input {
+    flex: 1;
+    max-width: 500px;
+}
+
+#ccc-generate-result {
+    margin-top: 15px;
+    padding: 15px;
+    border-radius: 4px;
+    display: none;
+}
+
+#ccc-generate-result.success {
+    display: block;
+    background: #d4edda;
+    border: 1px solid #c3e6cb;
+    color: #155724;
+}
+
+#ccc-generate-result.error {
+    display: block;
+    background: #f8d7da;
+    border: 1px solid #f5c6cb;
+    color: #721c24;
+}
+
+#ccc-generate-result.loading {
+    display: block;
+    background: #fff3cd;
+    border: 1px solid #ffeeba;
+    color: #856404;
+}
+
+/* Cache Items */
+.ccc-cache-items {
+    background: #fff;
+    border: 1px solid #ccd0d4;
+    box-shadow: 0 1px 1px rgba(0,0,0,.04);
+    padding: 20px;
+    margin: 20px 0;
+}
+
+.ccc-cache-items h2 {
+    margin-top: 0;
+}
+
+.ccc-cache-items table {
+    margin-top: 15px;
+}
+
+.ccc-status {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.ccc-status-valid {
+    background: #d4edda;
+    color: #155724;
+}
+
+.ccc-status-expired {
+    background: #f8d7da;
+    color: #721c24;
+}
+
+/* Buttons */
+.ccc-regenerate,
+.ccc-delete {
+    margin-right: 5px !important;
+}
+
+.ccc-delete {
+    color: #a00 !important;
+}
+
+.ccc-delete:hover {
+    color: #dc3232 !important;
+}
+
+/* Loading State */
+.ccc-loading {
+    opacity: 0.6;
+    pointer-events: none;
+}
+
+.ccc-loading::after {
+    content: '';
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 2px solid #f3f3f3;
+    border-top: 2px solid #0073aa;
+    border-radius: 50%;
+    animation: ccc-spin 1s linear infinite;
+    margin-left: 10px;
+    vertical-align: middle;
+}
+
+@keyframes ccc-spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+/* Settings Sections */
+.form-table th {
+    width: 200px;
+}
+
+.form-table td p.description {
+    margin-top: 5px;
+    color: #646970;
+}
+
+/* Responsive */
+@media screen and (max-width: 782px) {
+    .ccc-stats-grid {
+        flex-direction: column;
+        gap: 15px;
+    }
+    
+    .ccc-actions {
+        flex-direction: column;
+    }
+    
+    .ccc-generate-form {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    
+    .ccc-generate-form input {
+        max-width: 100%;
+    }
+}
