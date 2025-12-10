@@ -3,7 +3,7 @@
  * Plugin Name: Critical CSS Cache
  * Plugin URI: https://github.com/felipebenincasaseo/wpplugins
  * Description: Gera e cacheia CSS crítico (above-the-fold) para melhorar a performance do site
- * Version: 1.0.0
+ * Version: 1.0.1
  * Author: Felipe Benincasa
  * Author URI: https://performa.tech
  * License: GPL v2 or later
@@ -83,8 +83,15 @@ class Critical_CSS_Cache {
         // Opções padrão
         $defaults = [
             'enabled' => true,
+            // Desktop viewport
             'viewport_width' => 1300,
             'viewport_height' => 900,
+            // Mobile viewport
+            'mobile_enabled' => true,
+            'mobile_viewport_width' => 375,
+            'mobile_viewport_height' => 812,
+            'mobile_breakpoint' => 768, // Breakpoint para considerar mobile
+            // Cache
             'cache_ttl' => 86400 * 7, // 7 dias
             'exclude_urls' => [],
             'exclude_selectors' => [],
@@ -174,22 +181,58 @@ class Critical_CSS_Cache {
         }
         
         $url = isset($_POST['url']) ? esc_url_raw($_POST['url']) : '';
+        $device = isset($_POST['device']) ? sanitize_text_field($_POST['device']) : 'both';
         
         if (empty($url)) {
             wp_send_json_error(['message' => 'URL inválida']);
         }
         
-        $result = $this->generator->generate($url, true);
+        $results = [];
         
-        if (is_wp_error($result)) {
-            wp_send_json_error(['message' => $result->get_error_message()]);
+        if ($device === 'both') {
+            // Gerar para ambos dispositivos
+            $desktop_result = $this->generator->generate($url, true, 'desktop');
+            $mobile_result = $this->generator->generate($url, true, 'mobile');
+            
+            $results['desktop'] = [
+                'success' => !is_wp_error($desktop_result),
+                'size' => !is_wp_error($desktop_result) ? strlen($desktop_result) : 0,
+                'message' => is_wp_error($desktop_result) ? $desktop_result->get_error_message() : 'OK',
+            ];
+            
+            $results['mobile'] = [
+                'success' => !is_wp_error($mobile_result),
+                'size' => !is_wp_error($mobile_result) ? strlen($mobile_result) : 0,
+                'message' => is_wp_error($mobile_result) ? $mobile_result->get_error_message() : 'OK',
+            ];
+            
+            if ($results['desktop']['success'] || $results['mobile']['success']) {
+                wp_send_json_success([
+                    'message' => 'CSS crítico gerado com sucesso',
+                    'results' => $results,
+                    'total_size' => $results['desktop']['size'] + $results['mobile']['size'],
+                ]);
+            } else {
+                wp_send_json_error([
+                    'message' => 'Erro ao gerar CSS',
+                    'results' => $results,
+                ]);
+            }
+        } else {
+            // Gerar apenas para o dispositivo especificado
+            $result = $this->generator->generate($url, true, $device);
+            
+            if (is_wp_error($result)) {
+                wp_send_json_error(['message' => $result->get_error_message()]);
+            }
+            
+            wp_send_json_success([
+                'message' => 'CSS crítico gerado com sucesso',
+                'device' => $device,
+                'size' => strlen($result),
+                'css_preview' => substr($result, 0, 500) . '...'
+            ]);
         }
-        
-        wp_send_json_success([
-            'message' => 'CSS crítico gerado com sucesso',
-            'size' => strlen($result),
-            'css_preview' => substr($result, 0, 500) . '...'
-        ]);
     }
     
     public function ajax_clear_cache() {
@@ -201,9 +244,10 @@ class Critical_CSS_Cache {
         
         $type = isset($_POST['type']) ? sanitize_text_field($_POST['type']) : 'all';
         $url = isset($_POST['url']) ? esc_url_raw($_POST['url']) : '';
+        $device = isset($_POST['device']) ? sanitize_text_field($_POST['device']) : null;
         
         if ($type === 'single' && !empty($url)) {
-            $this->cache->delete($url);
+            $this->cache->delete($url, $device);
         } else {
             $this->cache->clear_all();
         }

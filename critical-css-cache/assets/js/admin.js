@@ -102,6 +102,7 @@
             e.preventDefault();
             
             var url = $('#ccc-generate-url').val().trim();
+            var device = $('#ccc-generate-device').val();
             var $result = $('#ccc-generate-result');
             var $btn = $(e.currentTarget);
             
@@ -116,7 +117,7 @@
             $btn.addClass('ccc-loading');
             $result.removeClass('success error')
                    .addClass('loading')
-                   .html('Gerando CSS crítico...')
+                   .html('Gerando CSS crítico para ' + (device === 'both' ? 'Desktop e Mobile' : device) + '...')
                    .show();
             
             $.ajax({
@@ -125,17 +126,37 @@
                 data: {
                     action: 'ccc_generate_critical',
                     nonce: cccAdmin.nonce,
-                    url: url
+                    url: url,
+                    device: device
                 },
                 success: function(response) {
                     $result.removeClass('loading');
                     
                     if (response.success) {
-                        $result.addClass('success')
-                               .html('<strong>Sucesso!</strong><br>' +
-                                     'Tamanho: ' + response.data.size + ' bytes<br>' +
-                                     '<details><summary>Preview do CSS</summary><pre style="white-space: pre-wrap; font-size: 11px;">' + 
-                                     response.data.css_preview + '</pre></details>');
+                        var html = '<strong>Sucesso!</strong><br>';
+                        
+                        if (response.data.results) {
+                            // Resultado para ambos dispositivos
+                            if (response.data.results.desktop) {
+                                var d = response.data.results.desktop;
+                                html += '🖥️ Desktop: ' + (d.success ? d.size + ' bytes' : 'Erro - ' + d.message) + '<br>';
+                            }
+                            if (response.data.results.mobile) {
+                                var m = response.data.results.mobile;
+                                html += '📱 Mobile: ' + (m.success ? m.size + ' bytes' : 'Erro - ' + m.message) + '<br>';
+                            }
+                            html += '<strong>Total: ' + response.data.total_size + ' bytes</strong>';
+                        } else {
+                            // Resultado para dispositivo único
+                            html += (response.data.device === 'mobile' ? '📱' : '🖥️') + ' ';
+                            html += 'Tamanho: ' + response.data.size + ' bytes<br>';
+                            if (response.data.css_preview) {
+                                html += '<details><summary>Preview do CSS</summary><pre style="white-space: pre-wrap; font-size: 11px;">' + 
+                                        response.data.css_preview + '</pre></details>';
+                            }
+                        }
+                        
+                        $result.addClass('success').html(html);
                         
                         // Reload page after 2 seconds to show new item
                         setTimeout(function() {
@@ -162,6 +183,7 @@
             
             var $btn = $(e.currentTarget);
             var url = $btn.data('url');
+            var device = $btn.data('device') || 'desktop';
             
             $btn.addClass('ccc-loading');
             
@@ -171,7 +193,8 @@
                 data: {
                     action: 'ccc_generate_critical',
                     nonce: cccAdmin.nonce,
-                    url: url
+                    url: url,
+                    device: device
                 },
                 success: function(response) {
                     if (response.success) {
@@ -198,6 +221,7 @@
             
             var $btn = $(e.currentTarget);
             var url = $btn.data('url');
+            var device = $btn.data('device') || null;
             var $row = $btn.closest('tr');
             
             $btn.addClass('ccc-loading');
@@ -209,7 +233,8 @@
                     action: 'ccc_clear_cache',
                     nonce: cccAdmin.nonce,
                     type: 'single',
-                    url: url
+                    url: url,
+                    device: device
                 },
                 success: function(response) {
                     if (response.success) {

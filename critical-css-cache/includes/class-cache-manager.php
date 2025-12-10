@@ -29,51 +29,54 @@ class CCC_Cache_Manager {
     }
     
     /**
-     * Gera uma chave de cache única baseada na URL
+     * Gera uma chave de cache única baseada na URL e tipo de dispositivo
      */
-    public function generate_key($url) {
+    public function generate_key($url, $device = 'desktop') {
         $parsed = parse_url($url);
         $path = isset($parsed['path']) ? $parsed['path'] : '/';
         $query = isset($parsed['query']) ? '?' . $parsed['query'] : '';
         
-        // Criar hash único
-        $key = md5($path . $query);
+        // Criar hash único incluindo device
+        $key = md5($path . $query . $device);
         
         // Criar nome legível para debug
         $readable = preg_replace('/[^a-zA-Z0-9\-_]/', '-', trim($path, '/'));
         $readable = substr($readable, 0, 50) ?: 'home';
         
-        return $readable . '-' . $key;
+        // Adicionar sufixo do device
+        $device_suffix = ($device === 'mobile') ? '-mobile' : '-desktop';
+        
+        return $readable . $device_suffix . '-' . $key;
     }
     
     /**
      * Obtém o caminho do arquivo de cache
      */
-    public function get_cache_path($url) {
-        $key = $this->generate_key($url);
+    public function get_cache_path($url, $device = 'desktop') {
+        $key = $this->generate_key($url, $device);
         return $this->cache_dir . $key . '.css';
     }
     
     /**
      * Obtém o caminho do arquivo de metadados
      */
-    private function get_meta_path($url) {
-        $key = $this->generate_key($url);
+    private function get_meta_path($url, $device = 'desktop') {
+        $key = $this->generate_key($url, $device);
         return $this->cache_dir . $key . '.meta.json';
     }
     
     /**
      * Verifica se existe cache válido para a URL
      */
-    public function has($url) {
-        $cache_path = $this->get_cache_path($url);
-        $meta_path = $this->get_meta_path($url);
+    public function has($url, $device = 'desktop') {
+        $cache_path = $this->get_cache_path($url, $device);
+        $meta_path = $this->get_meta_path($url, $device);
         
         if (!file_exists($cache_path) || !file_exists($meta_path)) {
             return false;
         }
         
-        $meta = $this->get_meta($url);
+        $meta = $this->get_meta($url, $device);
         if (!$meta) {
             return false;
         }
@@ -90,20 +93,20 @@ class CCC_Cache_Manager {
     /**
      * Obtém o CSS crítico cacheado
      */
-    public function get($url) {
-        if (!$this->has($url)) {
+    public function get($url, $device = 'desktop') {
+        if (!$this->has($url, $device)) {
             return false;
         }
         
-        $cache_path = $this->get_cache_path($url);
+        $cache_path = $this->get_cache_path($url, $device);
         return file_get_contents($cache_path);
     }
     
     /**
      * Obtém metadados do cache
      */
-    public function get_meta($url) {
-        $meta_path = $this->get_meta_path($url);
+    public function get_meta($url, $device = 'desktop') {
+        $meta_path = $this->get_meta_path($url, $device);
         
         if (!file_exists($meta_path)) {
             return false;
@@ -116,11 +119,11 @@ class CCC_Cache_Manager {
     /**
      * Salva CSS crítico no cache
      */
-    public function set($url, $css, $additional_meta = []) {
+    public function set($url, $css, $additional_meta = [], $device = 'desktop') {
         $this->ensure_cache_dir();
         
-        $cache_path = $this->get_cache_path($url);
-        $meta_path = $this->get_meta_path($url);
+        $cache_path = $this->get_cache_path($url, $device);
+        $meta_path = $this->get_meta_path($url, $device);
         
         // Minificar se configurado
         if (!empty($this->settings['minify'])) {
@@ -137,10 +140,11 @@ class CCC_Cache_Manager {
         // Salvar metadados
         $meta = array_merge([
             'url' => $url,
+            'device' => $device,
             'created' => time(),
             'size' => strlen($css),
             'size_formatted' => size_format(strlen($css)),
-            'key' => $this->generate_key($url),
+            'key' => $this->generate_key($url, $device),
         ], $additional_meta);
         
         file_put_contents($meta_path, json_encode($meta, JSON_PRETTY_PRINT));
@@ -151,9 +155,16 @@ class CCC_Cache_Manager {
     /**
      * Remove cache de uma URL específica
      */
-    public function delete($url) {
-        $cache_path = $this->get_cache_path($url);
-        $meta_path = $this->get_meta_path($url);
+    public function delete($url, $device = null) {
+        // Se device não especificado, deletar ambos
+        if ($device === null) {
+            $this->delete($url, 'desktop');
+            $this->delete($url, 'mobile');
+            return true;
+        }
+        
+        $cache_path = $this->get_cache_path($url, $device);
+        $meta_path = $this->get_meta_path($url, $device);
         
         if (file_exists($cache_path)) {
             unlink($cache_path);

@@ -24,10 +24,10 @@ class CCC_CSS_Generator {
     /**
      * Gera CSS crítico para uma URL
      */
-    public function generate($url, $force = false) {
+    public function generate($url, $force = false, $device = 'desktop') {
         // Verificar cache existente
-        if (!$force && $this->cache->has($url)) {
-            return $this->cache->get($url);
+        if (!$force && $this->cache->has($url, $device)) {
+            return $this->cache->get($url, $device);
         }
         
         // Verificar se URL está excluída
@@ -39,16 +39,50 @@ class CCC_CSS_Generator {
         $method = $this->settings['generation_method'] ?? 'php';
         
         if ($method === 'external') {
-            return $this->generate_external($url);
+            return $this->generate_external($url, $device);
         }
         
-        return $this->generate_php($url);
+        return $this->generate_php($url, $device);
+    }
+    
+    /**
+     * Gera CSS crítico para ambos dispositivos
+     */
+    public function generate_all_devices($url, $force = false) {
+        $results = [];
+        
+        // Gerar para desktop
+        $results['desktop'] = $this->generate($url, $force, 'desktop');
+        
+        // Gerar para mobile se habilitado
+        if (!empty($this->settings['mobile_enabled'])) {
+            $results['mobile'] = $this->generate($url, $force, 'mobile');
+        }
+        
+        return $results;
+    }
+    
+    /**
+     * Obtém configurações de viewport para o dispositivo
+     */
+    private function get_viewport_config($device) {
+        if ($device === 'mobile') {
+            return [
+                'width' => $this->settings['mobile_viewport_width'] ?? 375,
+                'height' => $this->settings['mobile_viewport_height'] ?? 812,
+            ];
+        }
+        
+        return [
+            'width' => $this->settings['viewport_width'] ?? 1300,
+            'height' => $this->settings['viewport_height'] ?? 900,
+        ];
     }
     
     /**
      * Gera CSS crítico usando PHP puro
      */
-    private function generate_php($url) {
+    private function generate_php($url, $device = 'desktop') {
         // Buscar HTML da página
         $html = $this->fetch_html($url);
         
@@ -66,8 +100,12 @@ class CCC_CSS_Generator {
             return new WP_Error('no_css', 'Nenhum CSS encontrado na página');
         }
         
+        // Filtrar CSS baseado no dispositivo
+        $viewport = $this->get_viewport_config($device);
+        $filtered_css = $this->filter_css_for_device($all_css, $device, $viewport);
+        
         // Extrair CSS crítico
-        $critical_css = $this->extractor->extract($html, $all_css);
+        $critical_css = $this->extractor->extract($html, $filtered_css);
         
         if (empty($critical_css)) {
             return new WP_Error('no_critical', 'Não foi possível extrair CSS crítico');
@@ -76,24 +114,105 @@ class CCC_CSS_Generator {
         // Salvar no cache
         $this->cache->set($url, $critical_css, [
             'method' => 'php',
+            'device' => $device,
+            'viewport' => $viewport,
             'css_sources' => count($css_urls),
             'original_size' => strlen($all_css),
             'generated_at' => current_time('mysql'),
-        ]);
+        ], $device);
         
         return $critical_css;
     }
     
     /**
+     * Filtra CSS baseado no dispositivo e viewport
+     */
+    private function filter_css_for_device($css, $device, $viewport) {
+        $width = $viewport['width'];
+        $breakpoint = $this->settings['mobile_breakpoint'] ?? 768;
+        
+        // Processar media queries
+        $filtered = $css;
+        
+        // Regex para encontrar media queries
+        preg_match_all('/@media\s*([^{]+)\{((?:[^{}]|\{[^{}]*\})*)\}/is', $css, $matches, PREG_SET_ORDER);
+        
+        foreach ($matches as $match) {
+            $media_condition = $match[1];
+            $media_content = $match[2];
+            
+            // Verificar se a media query se aplica ao dispositivo
+            if (!$this->media_query_applies($media_condition, $width, $device)) {
+                // Remover media query que não se aplica
+                $filtered = str_replace($match[0], '', $filtered);
+            } else {
+                // Manter apenas o conteúdo, sem o wrapper da media query
+                // para media queries que sempre se aplicam ao viewport
+                if ($this->is_always_applicable_media($media_condition, $width)) {
+                    $filtered = str_replace($match[0], $media_content, $filtered);
+                }
+            }
+        }
+        
+        return $filtered;
+    }
+    
+    /**
+     * Verifica se uma media query se aplica ao dispositivo
+     */
+    private function media_query_applies($condition, $viewport_width, $device) {
+        $condition = strtolower(trim($condition));
+        
+        // Media queries de print não se aplicam
+        if (strpos($condition, 'print') !== false && strpos($condition, 'screen') === false) {
+            return false;
+        }
+        
+        // Extrair min-width
+        if (preg_match('/min-width\s*:\s*(\d+)/', $condition, $min_match)) {
+            $min_width = (int) $min_match[1];
+            if ($viewport_width < $min_width) {
+                return false;
+            }
+        }
+        
+        // Extrair max-width
+        if (preg_match('/max-width\s*:\s*(\d+)/', $condition, $max_match)) {
+            $max_width = (int) $max_match[1];
+            if ($viewport_width > $max_width) {
+                return false;
+            }
+        }
+        
+        return true;
+    }
+    
+    /**
+     * Verifica se media query sempre se aplica (pode ter conteúdo extraído)
+     */
+    private function is_always_applicable_media($condition, $viewport_width) {
+        $condition = strtolower(trim($condition));
+        
+        // Se só tem "screen" ou "all", é sempre aplicável
+        if (preg_match('/^\s*(screen|all)\s*$/', $condition)) {
+            return true;
+        }
+        
+        return false;
+    }
+    
+    /**
      * Gera CSS crítico usando API externa
      */
-    private function generate_external($url) {
+    private function generate_external($url, $device = 'desktop') {
         $api_url = $this->settings['external_api_url'] ?? '';
         $api_key = $this->settings['external_api_key'] ?? '';
         
         if (empty($api_url)) {
             return new WP_Error('no_api_url', 'URL da API externa não configurada');
         }
+        
+        $viewport = $this->get_viewport_config($device);
         
         $response = wp_remote_post($api_url, [
             'timeout' => 60,
@@ -103,8 +222,9 @@ class CCC_CSS_Generator {
             ],
             'body' => json_encode([
                 'url' => $url,
-                'width' => $this->settings['viewport_width'] ?? 1300,
-                'height' => $this->settings['viewport_height'] ?? 900,
+                'width' => $viewport['width'],
+                'height' => $viewport['height'],
+                'device' => $device,
             ]),
         ]);
         
@@ -124,9 +244,11 @@ class CCC_CSS_Generator {
         // Salvar no cache
         $this->cache->set($url, $critical_css, [
             'method' => 'external',
+            'device' => $device,
+            'viewport' => $viewport,
             'api_url' => $api_url,
             'generated_at' => current_time('mysql'),
-        ]);
+        ], $device);
         
         return $critical_css;
     }

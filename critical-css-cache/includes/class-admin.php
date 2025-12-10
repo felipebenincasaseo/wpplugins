@@ -90,6 +90,52 @@ class CCC_Admin {
             ['field' => 'viewport_height', 'default' => 900, 'description' => 'Altura em pixels para considerar above-the-fold']
         );
         
+        // Seção Mobile
+        add_settings_section(
+            'ccc_mobile_section',
+            'Configurações Mobile',
+            function() {
+                echo '<p>Configure viewports separados para dispositivos móveis. O plugin detecta automaticamente o dispositivo e serve o CSS crítico apropriado.</p>';
+            },
+            'critical-css-cache'
+        );
+        
+        add_settings_field(
+            'mobile_enabled',
+            'Ativar Mobile',
+            [$this, 'render_checkbox_field'],
+            'critical-css-cache',
+            'ccc_mobile_section',
+            ['field' => 'mobile_enabled', 'label' => 'Gerar CSS crítico separado para mobile']
+        );
+        
+        add_settings_field(
+            'mobile_viewport_width',
+            'Largura do Viewport Mobile',
+            [$this, 'render_number_field'],
+            'critical-css-cache',
+            'ccc_mobile_section',
+            ['field' => 'mobile_viewport_width', 'default' => 375, 'description' => 'Largura típica de smartphones (iPhone: 375px, Android: 360px)']
+        );
+        
+        add_settings_field(
+            'mobile_viewport_height',
+            'Altura do Viewport Mobile',
+            [$this, 'render_number_field'],
+            'critical-css-cache',
+            'ccc_mobile_section',
+            ['field' => 'mobile_viewport_height', 'default' => 812, 'description' => 'Altura típica de smartphones (iPhone X+: 812px)']
+        );
+        
+        add_settings_field(
+            'mobile_breakpoint',
+            'Breakpoint Mobile',
+            [$this, 'render_number_field'],
+            'critical-css-cache',
+            'ccc_mobile_section',
+            ['field' => 'mobile_breakpoint', 'default' => 768, 'description' => 'Largura máxima em pixels para considerar como mobile (usado para filtrar media queries)']
+        );
+        
         add_settings_field(
             'cache_ttl',
             'TTL do Cache',
@@ -346,12 +392,26 @@ class CCC_Admin {
         $sanitized = [];
         
         $sanitized['enabled'] = !empty($input['enabled']);
+        
+        // Desktop viewport
         $sanitized['viewport_width'] = absint($input['viewport_width'] ?? 1300);
         $sanitized['viewport_height'] = absint($input['viewport_height'] ?? 900);
+        
+        // Mobile viewport
+        $sanitized['mobile_enabled'] = !empty($input['mobile_enabled']);
+        $sanitized['mobile_viewport_width'] = absint($input['mobile_viewport_width'] ?? 375);
+        $sanitized['mobile_viewport_height'] = absint($input['mobile_viewport_height'] ?? 812);
+        $sanitized['mobile_breakpoint'] = absint($input['mobile_breakpoint'] ?? 768);
+        
+        // Cache
         $sanitized['cache_ttl'] = absint($input['cache_ttl'] ?? 604800);
+        
+        // Otimização
         $sanitized['async_css'] = !empty($input['async_css']);
         $sanitized['preload_css'] = !empty($input['preload_css']);
         $sanitized['minify'] = !empty($input['minify']);
+        
+        // API
         $sanitized['generation_method'] = sanitize_text_field($input['generation_method'] ?? 'php');
         $sanitized['external_api_url'] = esc_url_raw($input['external_api_url'] ?? '');
         $sanitized['external_api_key'] = sanitize_text_field($input['external_api_key'] ?? '');
@@ -464,10 +524,18 @@ class CCC_Admin {
                 <h2>Gerar CSS Crítico</h2>
                 <div class="ccc-generate-form">
                     <input type="url" id="ccc-generate-url" placeholder="https://seu-site.com/pagina" class="regular-text">
+                    <select id="ccc-generate-device">
+                        <option value="both">Ambos (Desktop + Mobile)</option>
+                        <option value="desktop">Apenas Desktop</option>
+                        <option value="mobile">Apenas Mobile</option>
+                    </select>
                     <button type="button" class="button button-primary" id="ccc-generate-single">
                         Gerar
                     </button>
                 </div>
+                <p class="description">
+                    Dica: Use <code>?ccc_device=mobile</code> ou <code>?ccc_device=desktop</code> na URL para testar o CSS de cada dispositivo.
+                </p>
                 <div id="ccc-generate-result"></div>
             </div>
             
@@ -479,6 +547,7 @@ class CCC_Admin {
                     <thead>
                         <tr>
                             <th>URL</th>
+                            <th>Dispositivo</th>
                             <th>Tamanho</th>
                             <th>Idade</th>
                             <th>Status</th>
@@ -493,6 +562,13 @@ class CCC_Admin {
                                     <?php echo esc_html($item['url']); ?>
                                 </a>
                             </td>
+                            <td>
+                                <?php 
+                                $device = isset($item['device']) ? $item['device'] : 'desktop';
+                                $device_icon = ($device === 'mobile') ? '📱' : '🖥️';
+                                echo $device_icon . ' ' . ucfirst($device);
+                                ?>
+                            </td>
                             <td><?php echo esc_html($item['size_formatted']); ?></td>
                             <td><?php echo esc_html($item['age']); ?></td>
                             <td>
@@ -503,10 +579,10 @@ class CCC_Admin {
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <button type="button" class="button button-small ccc-regenerate" data-url="<?php echo esc_url($item['url']); ?>">
+                                <button type="button" class="button button-small ccc-regenerate" data-url="<?php echo esc_url($item['url']); ?>" data-device="<?php echo esc_attr($device); ?>">
                                     Regenerar
                                 </button>
-                                <button type="button" class="button button-small ccc-delete" data-url="<?php echo esc_url($item['url']); ?>">
+                                <button type="button" class="button button-small ccc-delete" data-url="<?php echo esc_url($item['url']); ?>" data-device="<?php echo esc_attr($device); ?>">
                                     Excluir
                                 </button>
                             </td>

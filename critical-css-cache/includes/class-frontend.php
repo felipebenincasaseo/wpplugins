@@ -14,6 +14,7 @@ class CCC_Frontend {
     private $settings;
     private $critical_css = null;
     private $deferred_styles = [];
+    private $current_device = 'desktop';
     
     public function __construct($cache, $generator) {
         $this->cache = $cache;
@@ -30,7 +31,58 @@ class CCC_Frontend {
             return;
         }
         
+        // Detectar dispositivo
+        $this->detect_device();
+        
         $this->init_hooks();
+    }
+    
+    /**
+     * Detecta o tipo de dispositivo baseado no User-Agent e viewport
+     */
+    private function detect_device() {
+        $breakpoint = $this->settings['mobile_breakpoint'] ?? 768;
+        
+        // Detecção via User-Agent
+        $user_agent = isset($_SERVER['HTTP_USER_AGENT']) ? $_SERVER['HTTP_USER_AGENT'] : '';
+        
+        $mobile_agents = [
+            'Mobile', 'Android', 'iPhone', 'iPad', 'iPod', 'webOS', 
+            'BlackBerry', 'IEMobile', 'Opera Mini', 'Opera Mobi'
+        ];
+        
+        $is_mobile = false;
+        foreach ($mobile_agents as $agent) {
+            if (stripos($user_agent, $agent) !== false) {
+                $is_mobile = true;
+                break;
+            }
+        }
+        
+        // Tablets podem ser tratados como desktop ou mobile
+        // iPad com iOS 13+ reporta como desktop por padrão
+        if (stripos($user_agent, 'iPad') !== false) {
+            $is_mobile = false; // Tratar iPad como desktop
+        }
+        
+        // Verificar se mobile está habilitado
+        if (!empty($this->settings['mobile_enabled']) && $is_mobile) {
+            $this->current_device = 'mobile';
+        } else {
+            $this->current_device = 'desktop';
+        }
+        
+        // Permitir override via query string (para debug)
+        if (isset($_GET['ccc_device']) && in_array($_GET['ccc_device'], ['mobile', 'desktop'])) {
+            $this->current_device = sanitize_text_field($_GET['ccc_device']);
+        }
+    }
+    
+    /**
+     * Retorna o dispositivo atual detectado
+     */
+    public function get_current_device() {
+        return $this->current_device;
     }
     
     private function init_hooks() {
@@ -71,13 +123,22 @@ class CCC_Frontend {
      */
     public function inject_critical_css() {
         $url = $this->get_current_url();
+        $device = $this->current_device;
         
-        // Tentar obter do cache
-        $critical_css = $this->cache->get($url);
+        // Tentar obter do cache para o dispositivo atual
+        $critical_css = $this->cache->get($url, $device);
         
         if (!$critical_css) {
             // Tentar URL sem trailing slash
-            $critical_css = $this->cache->get(untrailingslashit($url));
+            $critical_css = $this->cache->get(untrailingslashit($url), $device);
+        }
+        
+        // Fallback para desktop se mobile não disponível
+        if (!$critical_css && $device === 'mobile') {
+            $critical_css = $this->cache->get($url, 'desktop');
+            if (!$critical_css) {
+                $critical_css = $this->cache->get(untrailingslashit($url), 'desktop');
+            }
         }
         
         if (!$critical_css) {
@@ -87,8 +148,8 @@ class CCC_Frontend {
         $this->critical_css = $critical_css;
         
         // Injetar CSS crítico inline
-        echo "\n<!-- Critical CSS Cache - Start -->\n";
-        echo "<style id=\"critical-css\">\n";
+        echo "\n<!-- Critical CSS Cache - Start ({$device}) -->\n";
+        echo "<style id=\"critical-css\" data-device=\"{$device}\">\n";
         echo $critical_css;
         echo "\n</style>\n";
         echo "<!-- Critical CSS Cache - End -->\n\n";
@@ -235,22 +296,23 @@ class CCC_Frontend {
         }
         
         $url = $this->get_current_url();
+        $device = $this->current_device;
         
-        // Se já existe cache, não fazer nada
-        if ($this->cache->has($url)) {
+        // Se já existe cache para este dispositivo, não fazer nada
+        if ($this->cache->has($url, $device)) {
             return;
         }
         
         // Agendar geração assíncrona
-        $this->schedule_async_generation($url);
+        $this->schedule_async_generation($url, $device);
     }
     
     /**
      * Agenda geração assíncrona de CSS crítico
      */
-    private function schedule_async_generation($url) {
+    private function schedule_async_generation($url, $device = 'desktop') {
         // Usar transient para evitar múltiplas gerações simultâneas
-        $lock_key = 'ccc_generating_' . md5($url);
+        $lock_key = 'ccc_generating_' . md5($url . $device);
         
         if (get_transient($lock_key)) {
             return;
@@ -260,7 +322,7 @@ class CCC_Frontend {
         set_transient($lock_key, true, 300);
         
         // Usar shutdown hook para gerar após resposta ser enviada
-        add_action('shutdown', function() use ($url, $lock_key) {
+        add_action('shutdown', function() use ($url, $device, $lock_key) {
             // Ignorar se abort foi chamado
             if (connection_aborted()) {
                 delete_transient($lock_key);
@@ -272,8 +334,8 @@ class CCC_Frontend {
                 fastcgi_finish_request();
             }
             
-            // Gerar CSS crítico
-            $this->generator->generate($url, false);
+            // Gerar CSS crítico para o dispositivo
+            $this->generator->generate($url, false, $device);
             
             // Remover lock
             delete_transient($lock_key);

@@ -75,7 +75,17 @@
 
 .ccc-generate-form input {
     flex: 1;
-    max-width: 500px;
+    max-width: 400px;
+}
+
+.ccc-generate-form select {
+    min-width: 180px;
+}
+
+.ccc-generate-form .description {
+    margin-top: 10px;
+    display: block;
+    width: 100%;
 }
 
 #ccc-generate-result {
